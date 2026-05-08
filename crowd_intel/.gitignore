@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+*.egg-info/
+
+# Environment
+.env
+
+# Models (large binary files)
+models/*.pt
+models/*.engine
+models/*.onnx
+
+# Generated at runtime
+recordings/
+uploads/
+database/faces.db
+database/alerts.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

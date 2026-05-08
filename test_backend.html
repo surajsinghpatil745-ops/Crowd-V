@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Backend Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #1a1a2e;
+            color: white;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 16px;
+            margin: 10px;
+            cursor: pointer;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        #log {
+            background: #000;
+            padding: 20px;
+            margin-top: 20px;
+            border-radius: 5px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        img {
+            max-width: 100%;
+            border: 2px solid #4CAF50;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 Backend Connection Test</h1>
+    <p>This page tests if the Flask backend is working correctly.</p>
+    
+    <div>
+        <button onclick="testConnection()">1. Test Connection</button>
+        <button onclick="setCamera()">2. Set Camera</button>
+        <button onclick="startSystem()">3. Start System</button>
+        <button onclick="stopSystem()">4. Stop System</button>
+        <button onclick="showVideo()">5. Show Video</button>
+    </div>
+    
+    <div id="log"></div>
+    <img id="video" style="display:none;">
+    
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+        
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.textContent += `[${timestamp}] ${message}\n`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        async function testConnection() {
+            log('Testing connection to backend...');
+            try {
+                const response = await fetch(`${API_BASE}/status`);
+                const data = await response.json();
+                log('✓ Connection successful!');
+                log('Status: ' + JSON.stringify(data, null, 2));
+            } catch (error) {
+                log('✗ Connection failed: ' + error.message);
+            }
+        }
+        
+        async function setCamera() {
+            log('Setting camera to Local Camera 0...');
+            try {
+                const response = await fetch(`${API_BASE}/camera/set`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: 'local', camera_id: 0 })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    log('✓ Camera set successfully!');
+                } else {
+                    log('✗ Failed to set camera: ' + data.error);
+                }
+            } catch (error) {
+                log('✗ Error: ' + error.message);
+            }
+        }
+        
+        async function startSystem() {
+            log('Starting system...');
+            try {
+                const response = await fetch(`${API_BASE}/system/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    log('✓ System started successfully!');
+                    log('You can now click "Show Video" to see the feed');
+                } else {
+                    log('✗ Failed to start: ' + data.error);
+                }
+            } catch (error) {
+                log('✗ Error: ' + error.message);
+            }
+        }
+        
+        async function stopSystem() {
+            log('Stopping system...');
+            try {
+                const response = await fetch(`${API_BASE}/system/stop`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    log('✓ System stopped successfully!');
+                    document.getElementById('video').style.display = 'none';
+                } else {
+                    log('✗ Failed to stop: ' + data.error);
+                }
+            } catch (error) {
+                log('✗ Error: ' + error.message);
+            }
+        }
+        
+        function showVideo() {
+            log('Loading video feed...');
+            const videoImg = document.getElementById('video');
+            videoImg.src = `${API_BASE}/video/feed?t=${Date.now()}`;
+            videoImg.style.display = 'block';
+            log('✓ Video feed loaded! You should see it below.');
+        }
+        
+        // Auto-test on load
+        window.onload = () => {
+            log('Backend Test Page Loaded');
+            log('Click buttons in order: 1 → 2 → 3 → 5');
+            log('');
+        };
+    </script>
+</body>
+</html>

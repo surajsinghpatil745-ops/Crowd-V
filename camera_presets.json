@@ -1,0 +1,19 @@
+{
+  "presets": [
+    {
+      "name": "Phone Camera - Living Room",
+      "type": "ip",
+      "url": "http://192.168.1.100:8080/video"
+    },
+    {
+      "name": "Phone Camera - Bedroom",
+      "type": "ip",
+      "url": "http://192.168.1.101:8080/video"
+    },
+    {
+      "name": "Phone Camera - Office",
+      "type": "ip",
+      "url": "http://192.168.1.102:8080/video"
+    }
+  ]
+}

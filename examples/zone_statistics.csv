@@ -1,0 +1,4 @@
+zone_id,zone_name,total_persons,average_count,peak_count,average_dwell_time
+zone_1,Entrance,450,15.2,45,32.5
+zone_2,Main Hall,680,22.7,67,58.3
+zone_3,Exit,420,14.0,38,18.2

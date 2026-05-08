@@ -1,0 +1,89 @@
+{
+  "sharp_angle_threshold": 36,
+  "crowd_limits": {
+    "safe": 3,
+    "caution": 5,
+    "warning": 10
+  },
+  "detection_model": "yolo",
+  "min_area": 1500,
+  "iou_threshold": 0.05,
+  "hog_winstride": [
+    8,
+    8
+  ],
+  "hog_padding": [
+    32,
+    32
+  ],
+  "hog_scale": 1.05,
+  "cascade_scale": 1.1,
+  "cascade_min_neighbors": 5,
+  "cascade_min_size": [
+    30,
+    30
+  ],
+  "analytics": {
+    "database": {
+      "path": "crowd_intel/database/analytics.db",
+      "backup_path": "crowd_intel/database/backups/",
+      "retention_days": 90,
+      "auto_cleanup": true,
+      "archive_enabled": true,
+      "archive_path": "crowd_intel/database/archives/"
+    },
+    "processing": {
+      "grid_resolution": [24, 32],
+      "batch_size": 10,
+      "batch_timeout_seconds": 1.0,
+      "track_timeout_frames": 30,
+      "max_track_distance": 100,
+      "enable_spatial_density": true,
+      "enable_flow_analysis": true,
+      "enable_heatmaps": true
+    },
+    "performance": {
+      "cache_size_mb": 100,
+      "cache_ttl_seconds": 300,
+      "max_memory_mb": 2048,
+      "enable_memory_monitoring": true,
+      "query_timeout_seconds": 30,
+      "max_concurrent_queries": 5,
+      "enable_query_caching": true
+    },
+    "visualization": {
+      "default_colormap": "hot",
+      "available_colormaps": ["hot", "jet", "viridis", "plasma", "inferno"],
+      "heatmap_alpha": 0.6,
+      "heatmap_smoothing_sigma": 1.5,
+      "chart_theme": "plotly",
+      "default_time_range_hours": 24,
+      "refresh_interval_seconds": 5
+    },
+    "export": {
+      "default_format": "pdf",
+      "available_formats": ["pdf", "csv", "excel"],
+      "output_directory": "reports/",
+      "include_visualizations": true,
+      "include_metadata": true,
+      "compress_archives": true,
+      "max_export_size_mb": 500
+    },
+    "dashboard": {
+      "port": 8501,
+      "host": "localhost",
+      "enable_auto_launch": false,
+      "theme": "light",
+      "page_title": "Crowd Intelligence Analytics",
+      "page_icon": "📊"
+    },
+    "alerts": {
+      "enable_bottleneck_alerts": true,
+      "bottleneck_severity_threshold": 0.7,
+      "enable_peak_alerts": true,
+      "peak_confidence_threshold": 0.8,
+      "enable_anomaly_alerts": true,
+      "anomaly_std_dev_threshold": 2.0
+    }
+  }
+}

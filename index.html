@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crowd Intelligence System</title>
+    <link rel="stylesheet" href="styles.css?v=3">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <i class="fas fa-video"></i>
+                <h1>Crowd Intel</h1>
+            </div>
+            <span class="subtitle">AI Surveillance System</span>
+        </div>
+        <div class="header-right">
+            <div class="status-indicator">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">System Ready</span>
+            </div>
+            <div class="time-display" id="timeDisplay"></div>
+            <div class="fps-display">FPS: <span id="fpsValue">0</span></div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <!-- Camera Section -->
+            <div class="sidebar-section">
+                <h3 class="section-title">Camera Source</h3>
+                
+                <!-- Local Camera Toggle -->
+                <div class="camera-toggle-section">
+                    <div class="toggle-header">
+                        <span class="toggle-title">📹 Local Camera</span>
+                        <label class="switch">
+                            <input type="checkbox" id="localCameraToggle" checked>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div id="localCameraOptions" class="camera-options">
+                        <select id="localCameraSelect" class="camera-select">
+                            <option value="0">Camera 0</option>
+                            <option value="1">Camera 1</option>
+                            <option value="2">Camera 2</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <!-- IP Camera Toggle -->
+                <div class="camera-toggle-section">
+                    <div class="toggle-header">
+                        <span class="toggle-title">🌐 IP Camera</span>
+                        <label class="switch">
+                            <input type="checkbox" id="ipCameraToggle">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                    <div id="ipCameraOptions" class="camera-options" style="display: none;">
+                        <input type="text" id="ipCameraUrl" class="camera-input" 
+                               placeholder="http://192.168.1.100:8080/video">
+                        <button class="btn btn-small btn-success" id="saveIpBtn">
+                            <i class="fas fa-save"></i> Save
+                        </button>
+                        <div class="help-text-small">
+                            Format: http://IP:PORT/video
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Quick Connect Presets -->
+                <button class="btn btn-camera" id="presetsBtn">
+                    <i class="fas fa-bolt"></i> Quick Connect
+                </button>
+            </div>
+
+            <!-- Control Buttons -->
+            <div class="sidebar-section">
+                <button class="btn btn-start" id="startBtn">
+                    <i class="fas fa-play"></i> Start System
+                </button>
+                <button class="btn btn-pause" id="pauseBtn" disabled>
+                    <i class="fas fa-pause"></i> Pause
+                </button>
+                <button class="btn btn-stop" id="stopBtn" disabled>
+                    <i class="fas fa-stop"></i> Stop
+                </button>
+            </div>
+
+            <!-- Detection Options -->
+            <div class="sidebar-section">
+                <h3 class="section-title">Detection Options</h3>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="personDetection" checked>
+                    <span class="toggle-slider"></span>
+                    <span class="toggle-label">Person Detection</span>
+                </label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="weaponDetection" checked>
+                    <span class="toggle-slider"></span>
+                    <span class="toggle-label">Weapon Detection</span>
+                </label>
+            </div>
+
+            <!-- Analytics -->
+            <div class="sidebar-section">
+                <h3 class="section-title">Analytics</h3>
+                <button class="btn btn-analytics" id="dashboardBtn" disabled>
+                    <i class="fas fa-chart-line"></i> Open Dashboard
+                </button>
+                <button class="btn btn-analytics" id="flowBtn" disabled>
+                    <i class="fas fa-project-diagram"></i> Flow Analysis
+                </button>
+                <button class="btn btn-analytics" id="statsBtn" disabled>
+                    <i class="fas fa-chart-bar"></i> Zone Statistics
+                </button>
+                <button class="btn btn-analytics" id="peaksBtn" disabled>
+                    <i class="fas fa-clock"></i> Peak Times
+                </button>
+                <button class="btn btn-analytics" id="trendsBtn" disabled>
+                    <i class="fas fa-chart-area"></i> Trend Report
+                </button>
+            </div>
+
+            <!-- Screenshot -->
+            <div class="sidebar-section">
+                <button class="btn btn-secondary" id="screenshotBtn" disabled>
+                    <i class="fas fa-camera"></i> Screenshot
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Video Feed -->
+            <div class="video-container" id="videoContainer">
+                <div class="video-placeholder" id="videoPlaceholder">
+                    <i class="fas fa-video-slash"></i>
+                    <p>Select camera and click 'Start System'</p>
+                </div>
+                <img id="videoFeed" style="display: none; width: 100%; height: 100%; object-fit: contain;">
+            </div>
+        </main>
+
+        <!-- Right Panel -->
+        <aside class="right-panel">
+            <!-- Live Statistics -->
+            <div class="stats-section">
+                <h3 class="section-title">Live Statistics</h3>
+                
+                <!-- Current Count -->
+                <div class="stat-card stat-card-large">
+                    <div class="stat-label">Current Count</div>
+                    <div class="stat-value stat-value-large" id="currentCount">0</div>
+                </div>
+
+                <!-- Other Stats -->
+                <div class="stat-card">
+                    <div class="stat-label">Total Detections</div>
+                    <div class="stat-value" id="totalDetections">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Peak Count</div>
+                    <div class="stat-value" id="peakCount">0</div>
+                </div>
+                <div class="stat-card stat-card-warning">
+                    <div class="stat-label">Crowd Alerts</div>
+                    <div class="stat-value" id="crowdAlerts">0</div>
+                </div>
+                <div class="stat-card stat-card-danger">
+                    <div class="stat-label">Weapon Alerts</div>
+                    <div class="stat-value" id="weaponAlerts">0</div>
+                </div>
+            </div>
+
+            <!-- Alert Log -->
+            <div class="alert-section">
+                <h3 class="section-title">Recent Alerts</h3>
+                <div class="alert-log" id="alertLog">
+                    <div class="alert-item alert-info">
+                        <span class="alert-time">--:--:--</span>
+                        <span class="alert-message">System ready</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Quick Connect Modal -->
+    <div class="modal" id="presetsModal">
+        <div class="modal-content modal-small">
+            <div class="modal-header">
+                <h2><i class="fas fa-bolt"></i> Quick Connect</h2>
+                <button class="modal-close" id="closePresetsModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="presetsList"></div>
+                <button class="btn btn-secondary btn-small" id="addPresetBtn">
+                    <i class="fas fa-plus"></i> Add Current as Preset
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Preset Modal -->
+    <div class="modal" id="addPresetModal">
+        <div class="modal-content modal-small">
+            <div class="modal-header">
+                <h2>Save Preset</h2>
+                <button class="modal-close" id="closeAddPresetModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <label for="presetName">Preset Name:</label>
+                <input type="text" id="presetName" class="input-field" 
+                       placeholder="e.g., Living Room Camera">
+                <div class="modal-buttons">
+                    <button class="btn btn-success" id="savePresetConfirm">Save</button>
+                    <button class="btn btn-secondary" id="cancelPreset">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js?v=3"></script>
+</body>
+</html>

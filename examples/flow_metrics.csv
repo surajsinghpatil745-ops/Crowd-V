@@ -1,0 +1,10 @@
+type,from_zone,to_zone,count,zone_id,average_speed
+transition,Entrance,Main Hall,380.0,,
+transition,Entrance,Exit,70.0,,
+transition,Main Hall,Cafeteria,250.0,,
+transition,Main Hall,Exit,590.0,,
+transition,Cafeteria,Exit,240.0,,
+speed,,,,Entrance,1.2
+speed,,,,Main Hall,0.8
+speed,,,,Cafeteria,0.5
+speed,,,,Exit,1.5

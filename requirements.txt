@@ -1,0 +1,27 @@
+opencv-python>=4.8.0
+numpy>=1.24.0
+Pillow>=10.0.0
+ultralytics>=8.0.0
+filterpy>=1.4.5
+torch>=2.0.0
+torchvision>=0.15.0
+dearpygui>=1.10.0
+scipy>=1.11.0
+
+# Analytics Dashboard Dependencies (Tasks 1-16)
+matplotlib>=3.4.0
+pandas>=1.3.0
+streamlit>=1.10.0
+seaborn>=0.11.0
+plotly>=5.0.0
+reportlab>=3.6.0
+openpyxl>=3.0.0
+xlsxwriter>=3.0.0
+psutil>=5.8.0  # For memory monitoring in analytics tests
+
+# Web UI Backend Dependencies
+flask>=2.3.0
+flask-cors>=4.0.0
+
+# Desktop GUI Dependencies
+customtkinter>=5.0.0
