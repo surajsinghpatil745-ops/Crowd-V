@@ -42,10 +42,18 @@ recording_*.avi
 *.mp4
 *.avi
 
+# Kiro metadata
+.kiro/
+
 # YOLO models
 *.pt
 yolov*.pt
 runs/
+
+# Analytics database and cache
+crowd_intel/database/*.db
+crowd_intel/database/backups/
+crowd_intel/database/archives/
 
 # OS
 .DS_Store

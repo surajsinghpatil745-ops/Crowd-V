@@ -1,4 +1,4 @@
-# Secura Vision Pro
+# Crowd V
 
 Advanced security camera surveillance system with AI-powered human detection, sharp object detection, multi-camera support, and comprehensive analytics dashboard.
 
@@ -280,32 +280,35 @@ manager.run_maintenance()
 ## Project Structure
 
 ```
-secura-vision-pro/
+Crowd V/
 ├── crowd_intel/                    # Main application directory
 │   ├── main_gui_fixed.py          # Main GUI with analytics integration
 │   ├── dashboard_app.py           # Streamlit analytics dashboard
 │   ├── modules/                   # Analytics modules
-│   │   ├── analytics_database.py # Data storage and retrieval
-│   │   ├── analytics_engine.py   # Real-time analytics processing
-│   │   ├── heatmap_visualizer.py # Heatmap generation
-│   │   ├── flow_analyzer.py      # Flow pattern analysis
-│   │   ├── trend_reporter.py     # Trend analysis and reporting
-│   │   ├── report_generator.py   # Multi-format report generation
+│   │   ├── analytics_database.py  # Data storage and retrieval
+│   │   ├── analytics_engine.py    # Real-time analytics processing
+│   │   ├── heatmap_visualizer.py  # Heatmap generation
+│   │   ├── flow_analyzer.py       # Flow pattern analysis
+│   │   ├── trend_reporter.py      # Trend analysis and reporting
+│   │   ├── report_generator.py    # Multi-format report generation
 │   │   ├── performance_optimizer.py # Caching and optimization
-│   │   └── data_retention.py     # Data archiving and cleanup
+│   │   └── data_retention.py      # Data archiving and cleanup
 │   ├── database/                  # Analytics database
-│   │   ├── analytics.db          # Main analytics database
-│   │   ├── backups/              # Database backups
-│   │   └── archives/             # Compressed data archives
-│   ├── ANALYTICS_GUIDE.md        # User documentation
-│   ├── ANALYTICS_API.md          # Developer API documentation
-│   └── DASHBOARD_README.md       # Dashboard usage guide
+│   │   ├── analytics.db           # Main analytics database
+│   │   ├── backups/               # Database backups
+│   │   └── archives/              # Compressed data archives
+│   ├── ANALYTICS_GUIDE.md         # User documentation
+│   ├── ANALYTICS_API.md           # Developer API documentation
+│   └── DASHBOARD_README.md        # Dashboard usage guide
 ├── app.py                         # Legacy Tkinter GUI
 ├── app_dpg.py                     # Legacy DearPyGUI UI
 ├── detection.py                   # Core detection algorithms
 ├── config.json                    # Configuration file
 ├── launch_dashboard.py            # Dashboard launcher script
 ├── requirements.txt               # Python dependencies
+├── LICENSE                       # License file
+├── CONTRIBUTING.md               # Contribution guide
+├── .github/                      # GitHub community templates
 ├── reports/                       # Generated reports
 └── README.md                      # This file
 ```
@@ -324,11 +327,11 @@ python test_detection.py
 
 ## License
 
-[Add your license here]
+This project is licensed under the [MIT License](LICENSE).
 
 ## Contributing
 
-[Add contribution guidelines here]
+Please see [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ## Credits
 
