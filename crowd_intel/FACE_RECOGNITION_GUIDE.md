@@ -17,7 +17,27 @@ The face recognition system with Missing/Wanted/VIP categorization is now fully 
 
 ---
 
+## 📷 Uploaded Photo Search (Desktop + Web)
+
+Use the **Search Person** button in either interface to choose a photo and compare its single face against locally enrolled profiles. The uploaded query photo is processed in memory and is not saved or sent to an external service. Results are possible matches, not proof of identity; verify them manually. Enroll only people who have given permission.
+
+The search uses the same database as `enroll_face.py`: `crowd_intel/database/faces.db`. From the `crowd_intel` folder, enroll a profile first:
+
+```bash
+python enroll_face.py photo.jpg "Person Name" vip
+```
+
+On Windows with Python 3.12/64-bit, if `pip install face-recognition` fails while building dlib, the tested binary-wheel setup is:
+
+```bash
+pip install dlib-bin==20.0.1.post1 face-recognition-models==0.3.0
+pip install --no-deps face-recognition==1.3.0
+```
+
+The web launcher uses `crowd_intel/venv_gpu` when it exists. Restart the app after installing the optional dependency.
+
 ## 📦 Installation
+
 
 ### Step 1: Install face_recognition Library
 

@@ -1,6 +1,7 @@
 """
 Weapon Detector Module
 Detects weapons (guns, knives, rifles) using YOLO
+Supports Roboflow-hosted weapon detection models
 """
 import cv2
 import numpy as np
@@ -10,69 +11,180 @@ import time
 from datetime import datetime
 import os
 
+# Optional Roboflow support
+try:
+    from roboflow import Roboflow
+    ROBOFLOW_AVAILABLE = True
+except ImportError:
+    ROBOFLOW_AVAILABLE = False
+    print("⚠️  roboflow package not installed. Install with: pip install roboflow")
+
 
 class WeaponDetector:
     """Detects weapons in video frames using YOLO"""
     
-    # Weapon class mappings (COCO dataset + custom weapons)
+    # Weapon class mappings (comprehensive weapon types)
     WEAPON_CLASSES = {
         'knife': 0,
         'gun': 1,
         'rifle': 2,
         'pistol': 3,
         'sword': 4,
-        'scissors': 5
+        'scissors': 5,
+        'dagger': 6,
+        'bayonet': 7,
+        'machete': 8,
+        'cleaver': 9,
+        'axe': 10,
+        'hatchet': 11,
+        'hammer': 12,
+        'club': 13,
+        'bat': 14,
+        'crowbar': 15,
+        'bow': 16,
+        'crossbow': 17,
+        'arrow': 18,
+        'bolt': 19,
+        'spear': 20,
+        'lance': 21,
+        'halberd': 22,
+        'pike': 23,
+        'staff': 24,
+        'nunchaku': 25,
+        'sai': 26,
+        'tonfa': 27,
+        'kama': 28,
+        'katana': 29,
+        'wakizashi': 30,
+        'tanto': 31,
+        'shuriken': 32,
+        'kunai': 33,
+        'bowling pin': 34,
+        'bow': 35,
+        'rifle_scope': 36,
+        'shotgun': 37,
+        'smg': 38,
+        'assault rifle': 39,
+        'sniper rifle': 40,
+        'revolver': 41,
+        'handgun': 42,
+        'firearm': 43,
+        'blade': 44,
+        'edge weapon': 45,
+        'blunt weapon': 46,
+        'throwing weapon': 47,
+        'explosive': 48,
+        'grenade': 49,
+        'bomb': 50,
     }
-    
+
     DANGER_LEVELS = {
-        'knife': 2,      # Medium danger
-        'scissors': 1,   # Low danger
-        'sword': 3,      # High danger
-        'gun': 4,        # Critical danger
-        'pistol': 4,     # Critical danger
-        'rifle': 4       # Critical danger
+        'scissors': 1,           # Low danger
+        'knife': 2,              # Medium danger
+        'dagger': 2,
+        'machete': 2,
+        'cleaver': 2,
+        'sword': 3,              # High danger
+        'bayonet': 3,
+        'katana': 3,
+        'wakizashi': 3,
+        'tanto': 3,
+        'axe': 3,
+        'hatchet': 3,
+        'spear': 3,
+        'lance': 3,
+        'halberd': 3,
+        'pike': 3,
+        'gun': 4,                # Critical danger
+        'pistol': 4,
+        'rifle': 4,
+        'shotgun': 4,
+        'smg': 4,
+        'assault rifle': 4,
+        'sniper rifle': 4,
+        'revolver': 4,
+        'handgun': 4,
+        'firearm': 4,
+        'crossbow': 4,
+        'bow': 3,
+        'grenade': 4,
+        'bomb': 4,
+        'explosive': 4,
     }
     
-    def __init__(self, model_path: str = "yolov8n.pt", confidence: float = 0.5, use_gpu: bool = False):
+    def __init__(self, model_path: str = "yolov8n.pt", confidence: float = 0.5, use_gpu: bool = False,
+                 roboflow_api_key: str = None, roboflow_workspace: str = None,
+                 roboflow_project: str = None, roboflow_version: int = None):
         """
         Initialize weapon detector
-        
+
         Args:
-            model_path: Path to YOLO model (will use general model for now)
+            model_path: Path to local YOLO model (.pt file)
             confidence: Confidence threshold (0-1)
             use_gpu: Use GPU if available
+            roboflow_api_key: Roboflow API key (optional, for Roboflow-hosted models)
+            roboflow_workspace: Roboflow workspace name
+            roboflow_project: Roboflow project name
+            roboflow_version: Roboflow model version number
         """
         self.model_path = model_path
         self.confidence = confidence
         self.use_gpu = use_gpu
         self.model = None
-        
+        self.roboflow_api_key = roboflow_api_key
+        self.roboflow_workspace = roboflow_workspace
+        self.roboflow_project = roboflow_project
+        self.roboflow_version = roboflow_version
+        self.model_source = "local"  # "local" or "roboflow"
+
         # Detection tracking
         self.last_detection_time = {}
         self.detection_cooldown = 5.0  # seconds between alerts for same weapon type
-        
+
         # Statistics
         self.total_detections = 0
         self.detections_by_type = {}
-        
+
         # Screenshot settings
         self.screenshot_dir = "recordings/weapon_alerts"
         os.makedirs(self.screenshot_dir, exist_ok=True)
         
     def load_model(self) -> bool:
-        """Load YOLO model"""
+        """Load weapon detection model (Roboflow or local .pt)."""
         try:
-            print(f"Loading weapon detection model: {self.model_path}...")
-            self.model = YOLO(self.model_path)
-            
+            # Try Roboflow first if configured
+            if (self.roboflow_api_key and self.roboflow_workspace and
+                    self.roboflow_project and self.roboflow_version is not None):
+                if ROBOFLOW_AVAILABLE:
+                    print(f"Loading weapon model from Roboflow: {self.roboflow_workspace}/{self.roboflow_project} v{self.roboflow_version}...")
+                    rf = Roboflow(api_key=self.roboflow_api_key)
+                    project = rf.workspace(self.roboflow_workspace).project(self.roboflow_project)
+                    version = project.version(self.roboflow_version)
+                    # Download model weights and load with YOLO
+                    model_info = version.download("yolov8")
+                    self.model_path = model_info
+                    self.model_source = "roboflow"
+                    print(f"✓ Downloaded Roboflow model to: {model_info}")
+                else:
+                    print("⚠️  Roboflow config provided but roboflow package not installed. "
+                          "Install with: pip install roboflow")
+                    print("    Falling back to local model...")
+
+            # Load with YOLO (local .pt or downloaded Roboflow weights)
+            if self.model is None:
+                print(f"Loading weapon detection model: {self.model_path}...")
+                self.model = YOLO(self.model_path)
+
             # Set device
             device = 'cuda' if self.use_gpu else 'cpu'
             self.model.to(device)
-            
-            print(f"✓ Weapon detector loaded on {device}")
-            print("⚠️  Note: Using general YOLO model. For better accuracy, use a weapons-specific model.")
+
+            source_msg = "Roboflow" if self.model_source == "roboflow" else "local"
+            print(f"✓ Weapon detector loaded on {device} (source: {source_msg})")
+            if self.model_source == "local":
+                print("⚠️  Note: Using general YOLO model. For better accuracy, use a weapons-specific model from Roboflow.")
             return True
-            
+
         except Exception as e:
             print(f"Error loading weapon detector: {e}")
             return False
@@ -140,14 +252,33 @@ class WeaponDetector:
     
     def _is_weapon_class(self, class_name: str) -> bool:
         """
-        Check if class name indicates a weapon
-        
+        Check if class name indicates a weapon.
+
+        Comprehensive weapon keyword matching for all weapon types:
+        blades, firearms, blunt weapons, throwing weapons, explosives.
         Note: Standard YOLO (COCO dataset) doesn't have weapon classes.
-        This is a placeholder. For real weapon detection, use:
-        - Custom trained model on weapons dataset
-        - Pre-trained weapons model from Roboflow/Ultralytics Hub
+        For real weapon detection, use a weapons-specific model from
+        Roboflow or Ultralytics Hub.
         """
-        weapon_keywords = ['knife', 'gun', 'rifle', 'pistol', 'sword', 'scissors', 'weapon']
+        weapon_keywords = [
+            # Blades & edged weapons
+            'knife', 'dagger', 'sword', 'machete', 'cleaver', 'bayonet',
+            'katana', 'wakizashi', 'tanto', 'blade', 'edge weapon',
+            # Firearms
+            'gun', 'pistol', 'revolver', 'handgun', 'rifle', 'shotgun',
+            'smg', 'assault rifle', 'sniper rifle', 'firearm', 'rifle_scope',
+            # Blunt weapons
+            'axe', 'hatchet', 'hammer', 'club', 'bat', 'crowbar', 'blunt weapon',
+            # Throwing weapons
+            'bow', 'crossbow', 'arrow', 'bolt', 'spear', 'lance', 'halberd',
+            'pike', 'shuriken', 'kunai', 'throwing weapon',
+            # Martial arts weapons
+            'nunchaku', 'sai', 'tonfa', 'kama', 'staff',
+            # Explosives
+            'grenade', 'bomb', 'explosive',
+            # Generic
+            'weapon',
+        ]
         return any(keyword in class_name for keyword in weapon_keywords)
     
     def _get_danger_level(self, class_name: str) -> int:

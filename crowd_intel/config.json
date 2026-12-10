@@ -56,5 +56,11 @@
         "enabled": true
       }
     ]
+  },
+  "roboflow": {
+    "api_key": "",
+    "workspace": "",
+    "project": "",
+    "version": null
   }
 }

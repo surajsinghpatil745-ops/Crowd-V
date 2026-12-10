@@ -8,6 +8,9 @@ from typing import List, Tuple, Optional, Dict
 import time
 from datetime import datetime
 import os
+import io
+
+MAX_FACE_SEARCH_IMAGE_BYTES = 5 * 1024 * 1024
 
 # Try to import face_recognition library
 try:
@@ -140,6 +143,71 @@ class FaceRecognitionEngine:
             print(f"✗ Error enrolling face: {e}")
             return None
     
+    def search_image_bytes(self, image_bytes: bytes) -> Dict:
+        """Search local enrollments using an image uploaded in memory.
+
+        The query image is never written to disk. Face distance is a matching
+        metric, not a probability; treat results as a possible match to verify.
+        """
+        if not FACE_RECOGNITION_AVAILABLE:
+            raise RuntimeError(
+                "Face recognition is unavailable. Install the optional "
+                "face-recognition dependency to enable this feature."
+            )
+        if not isinstance(image_bytes, (bytes, bytearray)) or not image_bytes:
+            raise ValueError("Upload a non-empty image file.")
+        if len(image_bytes) > MAX_FACE_SEARCH_IMAGE_BYTES:
+            raise ValueError("Image is too large; the maximum upload size is 5 MB.")
+
+        try:
+            image = face_recognition.load_image_file(io.BytesIO(image_bytes))
+            face_encodings = face_recognition.face_encodings(image)
+        except Exception as exc:
+            raise ValueError("The uploaded file is not a valid image.") from exc
+
+        if not face_encodings:
+            return {"status": "no_face"}
+        if len(face_encodings) != 1:
+            return {"status": "multiple_faces", "count": len(face_encodings)}
+
+        enrolled = self.db.get_all_encodings()
+        if not enrolled:
+            return {"status": "no_enrolled_faces"}
+
+        person_ids = [entry[0] for entry in enrolled]
+        known_encodings = [entry[1] for entry in enrolled]
+        distances = np.asarray(
+            face_recognition.face_distance(known_encodings, face_encodings[0]),
+            dtype=float,
+        )
+        if distances.size != len(person_ids) or not np.all(np.isfinite(distances)):
+            raise ValueError("Could not compare the uploaded face to enrolled profiles.")
+
+        # Build match list for all enrolled faces within tolerance, closest first
+        match_entries = []
+        for i, person_id in enumerate(person_ids):
+            distance = float(distances[i])
+            if distance <= self.tolerance:
+                person = self.db.get_person(person_id)
+                if person:
+                    match_entries.append({
+                        "id": person["id"],
+                        "name": person["name"],
+                        "category": person.get("category", ""),
+                        "face_distance": distance,
+                    })
+        match_entries.sort(key=lambda m: m["face_distance"])
+
+        if match_entries:
+            return {
+                "status": "matches",
+                "count": len(match_entries),
+                "matches": match_entries,
+            }
+
+        best_distance = float(np.min(distances))
+        return {"status": "no_match", "face_distance": best_distance, "count": 0}
+
     def detect_and_recognize(self, frame: np.ndarray, 
                             return_annotated: bool = True) -> Tuple[List[Dict], Optional[np.ndarray]]:
         """

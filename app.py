@@ -5,7 +5,9 @@ Flask server that connects the HTML/CSS/JS frontend to the Python backend
 
 import cv2
 import json
+import os
 import time
+import sys
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -25,7 +27,14 @@ from crowd_intel.modules.trend_reporter import TrendReporter
 
 # Initialize Flask app
 app = Flask(__name__, static_folder='.', static_url_path='')
-CORS(app)  # Enable CORS for all routes
+FACE_SEARCH_ALLOWED_ORIGINS = ["http://localhost:5000", "http://127.0.0.1:5000"]
+WEB_SERVER_HOST = "127.0.0.1"
+CORS(app, origins=FACE_SEARCH_ALLOWED_ORIGINS)
+
+MAX_FACE_SEARCH_UPLOAD_BYTES = 5 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_FACE_SEARCH_UPLOAD_BYTES + 64 * 1024
+_face_search_engine = None
+
 
 # Global system state
 system_state = {
@@ -240,6 +249,24 @@ def generate_video_feed():
 
 
 # ============================================================================
+# FACE SEARCH
+# ============================================================================
+
+def get_face_search_engine():
+    """Build the local face-search engine on first use."""
+    global _face_search_engine
+    if _face_search_engine is None:
+        face_module_dir = str(Path(__file__).parent / "crowd_intel")
+        if face_module_dir not in sys.path:
+            sys.path.insert(0, face_module_dir)
+        from modules.face_engine import FaceRecognitionEngine
+
+        face_db_path = Path(__file__).parent / "crowd_intel" / "database" / "faces.db"
+        _face_search_engine = FaceRecognitionEngine(db_path=str(face_db_path), tolerance=0.5)
+    return _face_search_engine
+
+
+# ============================================================================
 # ROUTES
 # ============================================================================
 
@@ -399,9 +426,19 @@ def start_system():
         
         # Initialize weapon detector
         print("3. Loading weapon detector...")
-        components['weapon_detector'] = WeaponDetector(model_path, confidence, use_gpu)
+        # Roboflow config (optional)
+        rf_config = config.get('roboflow', {})
+        components['weapon_detector'] = WeaponDetector(
+            model_path=model_path,
+            confidence=confidence,
+            use_gpu=use_gpu,
+            roboflow_api_key=rf_config.get('api_key'),
+            roboflow_workspace=rf_config.get('workspace'),
+            roboflow_project=rf_config.get('project'),
+            roboflow_version=rf_config.get('version'),
+        )
         components['weapon_detector'].load_model()
-        print("   ✓ Weapon detector loaded")
+        print(f"   ✓ Weapon detector loaded (source: {components['weapon_detector'].model_source})")
         
         # Initialize crowd analyzer
         print("4. Initializing crowd analyzer...")
@@ -577,6 +614,138 @@ def take_screenshot():
     return jsonify({'success': True, 'filename': filename})
 
 
+@app.route('/api/faces/search', methods=['POST'])
+def search_enrolled_face():
+    """Search local enrolled profiles from one uploaded face image."""
+    if request.remote_addr not in {"127.0.0.1", "::1"}:
+        return jsonify({'error': 'Face search is available only from this device.'}), 403
+    origin = request.headers.get('Origin')
+    if origin and origin not in FACE_SEARCH_ALLOWED_ORIGINS:
+        return jsonify({'error': 'Face search request origin is not allowed.'}), 403
+    upload = request.files.get('image')
+    if upload is None or not upload.filename:
+        return jsonify({'error': 'Choose an image file to search.'}), 400
+    if not upload.mimetype or not upload.mimetype.startswith('image/'):
+        return jsonify({'error': 'Upload must be an image file.'}), 415
+
+    image_bytes = upload.stream.read(MAX_FACE_SEARCH_UPLOAD_BYTES + 1)
+    if not image_bytes:
+        return jsonify({'error': 'The uploaded image is empty.'}), 400
+    if len(image_bytes) > MAX_FACE_SEARCH_UPLOAD_BYTES:
+        return jsonify({'error': 'Image exceeds the 5 MB upload limit.'}), 413
+
+    try:
+        return jsonify(get_face_search_engine().search_image_bytes(image_bytes))
+    except RuntimeError as exc:
+        return jsonify({'error': str(exc)}), 503
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception:
+        app.logger.exception("Face search failed")
+        return jsonify({'error': 'Face search failed. Check the local face database.'}), 500
+
+@app.route('/api/faces/enroll', methods=['POST'])
+def enroll_and_search_face():
+    """Enroll a face from one uploaded image, then auto-search for duplicates.
+
+    The uploaded image is processed in memory, never saved to disk.
+    Returns enrollment result plus any duplicate matches found among previously
+    enrolled profiles (excluding the newly enrolled record).
+    """
+    if request.remote_addr not in {"127.0.0.1", "::1"}:
+        return jsonify({'error': 'Face enrollment is available only from this device.'}), 403
+    origin = request.headers.get('Origin')
+    if origin and origin not in FACE_SEARCH_ALLOWED_ORIGINS:
+        return jsonify({'error': 'Face enrollment request origin is not allowed.'}), 403
+
+    name = request.form.get('name', '').strip()
+    category = request.form.get('category', 'vip').strip()
+    if not name:
+        return jsonify({'error': 'Name is required.'}), 400
+    upload = request.files.get('image')
+    if upload is None or not upload.filename:
+        return jsonify({'error': 'Choose an image file to enroll.'}), 400
+    if not upload.mimetype or not upload.mimetype.startswith('image/'):
+        return jsonify({'error': 'Upload must be an image file.'}), 415
+
+    image_bytes = upload.stream.read(MAX_FACE_SEARCH_UPLOAD_BYTES + 1)
+    if not image_bytes:
+        return jsonify({'error': 'The uploaded image is empty.'}), 400
+    if len(image_bytes) > MAX_FACE_SEARCH_UPLOAD_BYTES:
+        return jsonify({'error': 'Image exceeds the 5 MB upload limit.'}), 413
+
+    try:
+        import tempfile
+        engine = get_face_search_engine()
+        before = engine.db.get_all_encodings()
+        before_ids = {entry[0] for entry in before}
+
+        # Write uploaded bytes to a temp file (enroll_face needs a path, not bytes)
+        suffix = Path(upload.filename or '').suffix or '.jpg'
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp_file:
+            tmp_file.write(image_bytes)
+            tmp_path = tmp_file.name
+
+        try:
+            person_id = engine.enroll_face(
+                image_path=tmp_path,
+                name=name,
+                category=category,
+            )
+        finally:
+            # Clean up temp file immediately (photo is not retained)
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+        if person_id is None:
+            return jsonify({
+                'status': 'enrollment_failed',
+                'error': 'No clear face detected in the uploaded photo.',
+            }), 400
+
+        import io as _io
+        import face_recognition as _fr
+        image = _fr.load_image_file(_io.BytesIO(image_bytes))
+        query_encodings = _fr.face_encodings(image)
+        matches = []
+        duplicate_found = False
+        if query_encodings:
+            after = engine.db.get_all_encodings()
+            others = [(pid, enc, cat) for pid, enc, cat in after if pid != person_id and pid not in before_ids]
+            if others:
+                known_encodings = [enc for _, enc, _ in others]
+                distances = _fr.face_distance(known_encodings, query_encodings[0])
+                for i, dist in enumerate(distances):
+                    if float(dist) <= engine.tolerance:
+                        person = engine.db.get_person(others[i][0])
+                        if person:
+                            matches.append({
+                                "id": person["id"],
+                                "name": person["name"],
+                                "category": person.get("category", ""),
+                                "face_distance": float(dist),
+                            })
+                            duplicate_found = True
+                matches.sort(key=lambda m: m["face_distance"])
+
+        return jsonify({
+            "status": "enrolled",
+            "person": {"id": person_id, "name": name, "category": category},
+            "duplicate_found": duplicate_found,
+            "count": len(matches),
+            "matches": matches,
+        })
+    except RuntimeError as exc:
+        return jsonify({'error': str(exc)}), 503
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception:
+        app.logger.exception("Face enrollment failed")
+        return jsonify({'error': 'Face enrollment failed. Check the local face database.'}), 500
+
+
 @app.route('/api/analytics/dashboard')
 def open_dashboard():
     """Open analytics dashboard"""
@@ -610,7 +779,7 @@ def main():
     print()
     
     # Run Flask app
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    app.run(host=WEB_SERVER_HOST, port=5000, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

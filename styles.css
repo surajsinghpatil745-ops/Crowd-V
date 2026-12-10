@@ -894,3 +894,106 @@ input:checked + .slider:before {
 .p-1 { padding: var(--spacing-sm); }
 .p-2 { padding: var(--spacing-md); }
 .p-3 { padding: var(--spacing-lg); }
+
+/* ============================================================================
+   FACE MATCH COUNT & DETAILS
+   ============================================================================ */
+.match-count {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md);
+    background: var(--bg-tertiary);
+    border: 2px dashed var(--accent-color);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    margin: var(--spacing-md) 0;
+    text-align: center;
+}
+
+.match-count:hover {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: var(--text-on-accent);
+}
+
+.match-count-badge {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--accent-color);
+}
+
+.match-count:hover .match-count-badge {
+    color: var(--text-on-accent);
+}
+
+.match-count-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.match-count:hover .match-count-label {
+    color: var(--text-on-accent);
+}
+
+.match-details {
+    margin-top: var(--spacing-md);
+    padding: var(--spacing-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--bg-tertiary);
+    border-radius: var(--radius-md);
+    animation: slideDown 0.2s ease;
+}
+
+.match-details-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--spacing-md);
+}
+
+.match-detail-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--spacing-sm);
+    border-bottom: 1px solid var(--bg-tertiary);
+    font-size: 14px;
+}
+
+.match-detail-item:last-child {
+    border-bottom: none;
+}
+
+.match-detail-name {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.match-detail-category {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--accent-color);
+    background: rgba(99, 102, 241, 0.1);
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    margin-right: var(--spacing-md);
+}
+
+.match-detail-distance {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ============================================================================
+   END FACE MATCH COUNT & DETAILS
+   ============================================================================ */

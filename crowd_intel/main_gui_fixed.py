@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import numpy as np
 import traceback
+from tkinter import filedialog
 
 # Import system modules
 from modules.video_source import VideoSource
@@ -53,16 +54,20 @@ class CrowdIntelGUI(ctk.CTk):
         self.analytics_database = None
         self.flow_analyzer = None
         self.trend_reporter = None
-        
+        self.face_recognition_engine = None
+
         # State
         self.running = False
         self.paused = False
         self.current_frame = None
         self.show_detections = True
         self.show_weapons = True
+        self.show_face_recognition = True
         self.camera_source = "local"  # "local" or "ip"
         self.camera_id = 0
         self.ip_camera_url = ""
+        self.last_weapon_detection_time = 0
+        self.weapon_detection_cooldown = 3.0  # seconds between weapon alerts
         
         # Load saved camera presets
         self.camera_presets = self.load_camera_presets()
@@ -251,7 +256,17 @@ class CrowdIntelGUI(ctk.CTk):
             hover_color="#1976D2"
         )
         self.camera_btn.pack(padx=20, pady=10, fill="x")
-        
+
+        self.face_enroll_btn = ctk.CTkButton(
+            sidebar,
+            text="👤 Enroll Person",
+            command=self.open_face_enrollment,
+            height=38,
+            fg_color="#6D4C41",
+            hover_color="#5D4037",
+        )
+        self.face_enroll_btn.pack(padx=20, pady=5, fill="x")
+
         # Control buttons
         self.start_btn = ctk.CTkButton(
             sidebar,
@@ -540,9 +555,19 @@ class CrowdIntelGUI(ctk.CTk):
             
             # Initialize weapon detector
             print("3. Loading weapon detector...")
-            self.weapon_detector = WeaponDetector(model_path, confidence, use_gpu)
+            # Roboflow config (optional)
+            rf_config = self.config.get('roboflow', {})
+            self.weapon_detector = WeaponDetector(
+                model_path=model_path,
+                confidence=confidence,
+                use_gpu=use_gpu,
+                roboflow_api_key=rf_config.get('api_key'),
+                roboflow_workspace=rf_config.get('workspace'),
+                roboflow_project=rf_config.get('project'),
+                roboflow_version=rf_config.get('version'),
+            )
             self.weapon_detector.load_model()
-            print("   ✓ Weapon detector loaded")
+            print(f"   ✓ Weapon detector loaded (source: {self.weapon_detector.model_source})")
             
             # Initialize crowd analyzer
             print("4. Initializing crowd analyzer...")
@@ -578,7 +603,19 @@ class CrowdIntelGUI(ctk.CTk):
             print("9. Initializing trend reporter...")
             self.trend_reporter = TrendReporter(self.analytics_database)
             print("   ✓ Trend reporter ready")
-            
+
+            # Initialize face recognition engine for camera match alerts
+            print("10. Initializing face recognition engine...")
+            try:
+                from modules.face_engine import FaceRecognitionEngine
+                db_path = Path(__file__).parent / "database" / "faces.db"
+                self.face_recognition_engine = FaceRecognitionEngine(db_path=str(db_path), tolerance=0.5)
+                loaded = self.face_recognition_engine.load_known_faces()
+                print(f"   ✓ Face recognition engine ready ({loaded} faces loaded)")
+            except Exception as e:
+                print(f"   ⚠ Face recognition unavailable: {e}")
+                self.face_recognition_engine = None
+
             self.running = True
             self.paused = False
             
@@ -653,10 +690,15 @@ class CrowdIntelGUI(ctk.CTk):
             
     def process_loop(self):
         """Main processing loop"""
-        
+
         print("Processing loop started...")
         fps_counter = 0
         fps_start = time.time()
+        frame_skip_counter = 0
+
+        # Expensive detection frame skips (run every N frames to reduce CPU load)
+        weapon_frame_skip = 5   # Run weapon detection every 5 frames
+        face_frame_skip = 10    # Run face recognition every 10 frames
         
         # Analytics batch management
         analytics_batch = []
@@ -675,7 +717,10 @@ class CrowdIntelGUI(ctk.CTk):
                 if not ret or frame is None:
                     time.sleep(0.01)
                     continue
-                
+
+                # Increment frame counter for expensive detection frame skipping
+                frame_skip_counter += 1
+
                 # Make a copy for processing
                 display_frame = frame.copy()
                 person_count = 0
@@ -706,12 +751,59 @@ class CrowdIntelGUI(ctk.CTk):
                                 self.stats['crowd_alerts'] += 1
                                 self.add_alert(f"Crowd Alert: {person_count} people", "orange")
                 
-                # Weapon detection
+                # Weapon detection (frame-skipped for performance)
                 if self.show_weapons and self.weapon_detector:
-                    weapon_detections, _ = self.weapon_detector.detect(frame, return_annotated=False)
-                    if weapon_detections:
-                        self.stats['weapon_alerts'] += 1
-                        self.add_alert(f"⚠ WEAPON DETECTED!", "red")
+                    if frame_skip_counter % weapon_frame_skip == 0:
+                        weapon_detections, _ = self.weapon_detector.detect(frame, return_annotated=False)
+                        if weapon_detections:
+                            current_time = time.time()
+                            if current_time - self.last_weapon_detection_time >= self.weapon_detection_cooldown:
+                                self.last_weapon_detection_time = current_time
+                                self.stats['weapon_alerts'] += 1
+                                # Take screenshot on weapon detection
+                                Path("recordings/weapon_alerts").mkdir(parents=True, exist_ok=True)
+                                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                                screenshot_path = f"recordings/weapon_alerts/weapon_{timestamp}.jpg"
+                                cv2.imwrite(screenshot_path, display_frame)
+
+                                for wd in weapon_detections:
+                                    weapon_type = wd.get('class_name', 'unknown').upper()
+                                    confidence = wd.get('confidence', 0)
+                                    danger_level = wd.get('danger_level', 1)
+                                    danger_emoji = ['', '⚠️', '⚠️⚠️', '🚨', '🚨🚨'][min(danger_level, 4)]
+                                    self.add_alert(
+                                        f"{danger_emoji} WEAPON DETECTED: {weapon_type} "
+                                        f"(Confidence: {confidence:.0%}, Danger: {danger_level}/4)",
+                                        "red"
+                                    )
+                                self.add_alert(f"📸 Weapon screenshot saved: {screenshot_path}", "orange")
+
+                # Face recognition - alert on camera match (frame-skipped for performance)
+                if self.show_face_recognition and self.face_recognition_engine:
+                    if frame_skip_counter % face_frame_skip == 0:
+                        try:
+                            recognitions, annotated = self.face_recognition_engine.detect_and_recognize(
+                                frame, return_annotated=True
+                            )
+                            if annotated is not None:
+                                display_frame = annotated
+                            for rec in recognitions:
+                                person_name = rec.get('name', 'Unknown')
+                                category = rec.get('category', '')
+                                confidence = rec.get('confidence', 0)
+                                if category in ('wanted', 'missing'):
+                                    self.stats['weapon_alerts'] += 1  # reuse counter for critical face alerts
+                                    self.add_alert(
+                                        f"⚠ {category.upper()} PERSON DETECTED: {person_name} ({confidence:.0%})",
+                                        "red"
+                                    )
+                                else:
+                                    self.add_alert(
+                                        f"👤 Face recognized: {person_name} ({category}) ({confidence:.0%})",
+                                        "info"
+                                    )
+                        except Exception as e:
+                            print(f"Face recognition error: {e}")
                 
                 # Analytics processing
                 if self.analytics_engine and detections_list:
@@ -1212,7 +1304,187 @@ class CrowdIntelGUI(ctk.CTk):
         
         self.add_alert(f"Screenshot saved: {filename}", "cyan")
         print(f"✓ Screenshot saved: {filename}")
-    
+
+    def open_face_enrollment(self):
+        """Open a local enroll-and-save dialog for new face profiles."""
+        dialog = ctk.CTkToplevel(self)
+        dialog.title("Enroll Person")
+        dialog.geometry("560x420")
+        dialog.resizable(False, False)
+        dialog.transient(self)
+        dialog.grab_set()
+
+        ctk.CTkLabel(
+            dialog,
+            text="Enroll a new person",
+            font=ctk.CTkFont(size=20, weight="bold"),
+        ).pack(padx=24, pady=(24, 8))
+        ctk.CTkLabel(
+            dialog,
+            text=(
+                "Add a consented person to local face enrollments. "
+                "Their photo is compared only against future searches."
+            ),
+            wraplength=490,
+            justify="center",
+        ).pack(padx=24, pady=(0, 16))
+
+        name_entry = ctk.CTkEntry(
+            dialog,
+            placeholder_text="Full name",
+            width=320,
+        )
+        name_entry.pack(padx=24, pady=6)
+
+        category_var = ctk.StringVar(value="vip")
+        category_menu = ctk.CTkOptionMenu(
+            dialog,
+            values=["vip", "wanted", "missing", "criminal"],
+            variable=category_var,
+            width=320,
+        )
+        category_menu.pack(padx=24, pady=6)
+
+        selected_path = {"value": None}
+        file_label = ctk.CTkLabel(dialog, text="No photo selected", wraplength=460)
+        file_label.pack(padx=24, pady=8)
+        result_label = ctk.CTkLabel(
+            dialog,
+            text="",
+            wraplength=460,
+            justify="center",
+            text_color="gray40",
+        )
+        result_label.pack(padx=24, pady=8)
+
+        def choose_photo():
+            path = filedialog.askopenfilename(
+                parent=dialog,
+                title="Choose a face photo",
+                filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp *.webp")],
+            )
+            if not path:
+                return
+            if Path(path).stat().st_size > 5 * 1024 * 1024:
+                selected_path["value"] = None
+                file_label.configure(text="Image is too large (maximum 5 MB).")
+                enroll_button.configure(state="disabled")
+                return
+            selected_path["value"] = path
+            file_label.configure(text=Path(path).name)
+            result_label.configure(text="")
+            enroll_button.configure(state="normal")
+
+        def enroll_photo():
+            name = name_entry.get().strip()
+            if not name:
+                result_label.configure(text="Please enter a name.", text_color="red")
+                return
+            path = selected_path["value"]
+            if not path:
+                result_label.configure(text="Please choose a photo.", text_color="red")
+                return
+            enroll_button.configure(state="disabled", text="Enrolling…")
+            result_label.configure(text="Enrolling face locally…", text_color="gray40")
+            try:
+                from modules.face_engine import FaceRecognitionEngine
+                import face_recognition
+                import io
+
+                db_path = Path(__file__).parent / "database" / "faces.db"
+                engine = FaceRecognitionEngine(db_path=str(db_path), tolerance=0.5)
+                person_id = engine.enroll_face(
+                    image_path=path,
+                    name=name,
+                    category=category_var.get(),
+                )
+                if person_id is None:
+                    result_label.configure(
+                        text="Enrollment failed. The photo may not contain a clear face.",
+                        text_color="red",
+                    )
+                else:
+                    # Auto-search after enrollment: alert if this face matches someone enrolled before
+                    with open(path, "rb") as image_file:
+                        image_bytes = image_file.read()
+
+                    all_encodings = engine.db.get_all_encodings()
+                    others = [(pid, enc, cat) for pid, enc, cat in all_encodings if pid != person_id]
+
+                    duplicate_found = False
+                    if others:
+                        image = face_recognition.load_image_file(io.BytesIO(image_bytes))
+                        query_encodings = face_recognition.face_encodings(image)
+                        if query_encodings:
+                            known_encodings = [enc for _, enc, _ in others]
+                            distances = face_recognition.face_distance(
+                                known_encodings, query_encodings[0]
+                            )
+                            best_idx = int(np.argmin(distances))
+                            best_distance = float(distances[best_idx])
+                            if best_distance <= engine.tolerance:
+                                matched_person = engine.db.get_person(
+                                    others[best_idx][0]
+                                )
+                                matched_name = (
+                                    matched_person["name"] if matched_person else "Unknown"
+                                )
+                                matched_category = others[best_idx][2]
+                                result_label.configure(
+                                    text=(
+                                        f"⚠️ ALERT: Face already enrolled as "
+                                        f"'{matched_name}' (ID {others[best_idx][0]}, "
+                                        f"category: {matched_category}). "
+                                        f"Distance: {best_distance:.3f}"
+                                    ),
+                                    text_color="red",
+                                )
+                                self.add_alert(
+                                    f"Duplicate face on enroll: '{name}' matches '{matched_name}' "
+                                    f"(ID {others[best_idx][0]}, distance {best_distance:.3f})",
+                                    "red",
+                                )
+                                duplicate_found = True
+
+                    if not duplicate_found:
+                        result_label.configure(
+                            text=f"Enrolled: {name} (ID {person_id})",
+                            text_color="green",
+                        )
+                        self.add_alert(f"Person enrolled: {name} (ID {person_id})", "green")
+
+                    name_entry.delete(0, "end")
+                    selected_path["value"] = None
+                    file_label.configure(text="No photo selected")
+                    enroll_button.configure(state="disabled")
+            except Exception as exc:
+                result_label.configure(text=str(exc), text_color="red")
+            finally:
+                enroll_button.configure(state="normal", text="Enroll")
+
+        ctk.CTkButton(
+            dialog,
+            text="Choose Photo…",
+            command=choose_photo,
+            width=220,
+        ).pack(padx=24, pady=(8, 4))
+        enroll_button = ctk.CTkButton(
+            dialog,
+            text="Enroll",
+            command=enroll_photo,
+            state="disabled",
+            width=220,
+        )
+        enroll_button.pack(padx=24, pady=4)
+        ctk.CTkButton(
+            dialog,
+            text="Close",
+            command=dialog.destroy,
+            fg_color="gray40",
+            hover_color="gray50",
+            width=220,
+        ).pack(padx=24, pady=(4, 20))
+
     def launch_dashboard(self):
         """Launch the Streamlit analytics dashboard"""
         try:

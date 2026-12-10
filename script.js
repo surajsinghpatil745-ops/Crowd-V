@@ -21,7 +21,7 @@ const state = {
         weaponAlerts: 0,
         fps: 0
     },
-    presets: []
+    presets: [],
 };
 
 // DOM Elements
@@ -77,7 +77,23 @@ const elements = {
     addPresetBtn: document.getElementById('addPresetBtn'),
     presetName: document.getElementById('presetName'),
     savePresetConfirm: document.getElementById('savePresetConfirm'),
-    cancelPreset: document.getElementById('cancelPreset')
+    cancelPreset: document.getElementById('cancelPreset'),
+    faceEnrollBtn: document.getElementById('faceEnrollBtn'),
+    faceEnrollModal: document.getElementById('faceEnrollModal'),
+    closeFaceEnrollModal: document.getElementById('closeFaceEnrollModal'),
+    cancelFaceEnroll: document.getElementById('cancelFaceEnroll'),
+    faceEnrollName: document.getElementById('faceEnrollName'),
+    faceEnrollCategory: document.getElementById('faceEnrollCategory'),
+    faceEnrollFile: document.getElementById('faceEnrollFile'),
+    faceEnrollFileName: document.getElementById('faceEnrollFileName'),
+    faceEnrollResult: document.getElementById('faceEnrollResult'),
+    faceEnrollSubmit: document.getElementById('faceEnrollSubmit'),
+    faceEnrollMatchCount: document.getElementById('faceEnrollMatchCount'),
+    enrollMatchCountBadge: document.getElementById('enrollMatchCountBadge'),
+    enrollMatchCountLabel: document.getElementById('enrollMatchCountLabel'),
+    faceEnrollMatchDetails: document.getElementById('faceEnrollMatchDetails'),
+    enrollMatchDetailsList: document.getElementById('enrollMatchDetailsList'),
+    hideEnrollMatchDetails: document.getElementById('hideEnrollMatchDetails'),
 };
 
 // Initialize
@@ -131,7 +147,24 @@ function initializeApp() {
     elements.addPresetBtn.addEventListener('click', showAddPresetModal);
     elements.savePresetConfirm.addEventListener('click', savePreset);
     elements.cancelPreset.addEventListener('click', () => hideModal('addPresetModal'));
-    
+
+    // Enrollment modal listeners
+    elements.faceEnrollBtn.addEventListener('click', showFaceEnrollModal);
+    elements.closeFaceEnrollModal.addEventListener('click', hideFaceEnrollModal);
+    elements.cancelFaceEnroll.addEventListener('click', hideFaceEnrollModal);
+    elements.faceEnrollModal.addEventListener('click', (e) => {
+        if (e.target === elements.faceEnrollModal) hideFaceEnrollModal();
+    });
+    elements.faceEnrollFile.addEventListener('change', handleFaceEnrollFile);
+    elements.faceEnrollSubmit.addEventListener('click', enrollPerson);
+    elements.faceEnrollMatchCount.addEventListener('click', () => {
+        elements.faceEnrollMatchDetails.style.display =
+            elements.faceEnrollMatchDetails.style.display === 'none' ? 'block' : 'none';
+    });
+    elements.hideEnrollMatchDetails.addEventListener('click', () => {
+        elements.faceEnrollMatchDetails.style.display = 'none';
+    });
+
     // Click outside modal to close
     elements.presetsModal.addEventListener('click', (e) => {
         if (e.target === elements.presetsModal) hideModal('presetsModal');
@@ -542,6 +575,139 @@ async function savePreset() {
     } catch (error) {
         console.error('Error saving preset:', error);
         addAlert('Error saving preset', 'danger');
+    }
+}
+
+// Escape HTML to prevent XSS when rendering match names/categories
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Face Enrollment Modal Functions
+function showFaceEnrollModal() {
+    elements.faceEnrollName.value = '';
+    elements.faceEnrollCategory.value = 'vip';
+    elements.faceEnrollFile.value = '';
+    elements.faceEnrollFileName.textContent = 'No photo selected.';
+    elements.faceEnrollResult.textContent = '';
+    elements.faceEnrollSubmit.disabled = true;
+    elements.faceEnrollMatchCount.style.display = 'none';
+    elements.faceEnrollMatchDetails.style.display = 'none';
+    elements.enrollMatchDetailsList.innerHTML = '';
+    showModal('faceEnrollModal');
+}
+
+function hideFaceEnrollModal() {
+    hideModal('faceEnrollModal');
+    elements.faceEnrollName.value = '';
+    elements.faceEnrollFile.value = '';
+    elements.faceEnrollSubmit.disabled = true;
+    elements.faceEnrollMatchCount.style.display = 'none';
+    elements.faceEnrollMatchDetails.style.display = 'none';
+    elements.enrollMatchDetailsList.innerHTML = '';
+}
+
+function handleFaceEnrollFile(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) {
+        elements.faceEnrollFileName.textContent = 'No photo selected.';
+        elements.faceEnrollSubmit.disabled = true;
+        return;
+    }
+    if (!file.type || !file.type.startsWith('image/')) {
+        elements.faceEnrollFileName.textContent = 'Choose a valid image file.';
+        elements.faceEnrollSubmit.disabled = true;
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        elements.faceEnrollFileName.textContent = 'Image is too large; maximum size is 5 MB.';
+        elements.faceEnrollSubmit.disabled = true;
+        return;
+    }
+
+    elements.faceEnrollFileName.textContent = file.name;
+    elements.faceEnrollSubmit.disabled = !elements.faceEnrollName.value.trim();
+}
+
+elements.faceEnrollName.addEventListener('input', () => {
+    elements.faceEnrollSubmit.disabled = !elements.faceEnrollName.value.trim() || !elements.faceEnrollFile.files?.[0];
+});
+
+async function enrollPerson() {
+    const name = elements.faceEnrollName.value.trim();
+    const category = elements.faceEnrollCategory.value;
+    const file = elements.faceEnrollFile.files && elements.faceEnrollFile.files[0];
+    if (!name || !file) return;
+
+    elements.faceEnrollSubmit.disabled = true;
+    elements.faceEnrollSubmit.textContent = 'Enrolling…';
+    elements.faceEnrollResult.textContent = 'Enrolling and searching for duplicates…';
+    elements.faceEnrollMatchCount.style.display = 'none';
+    elements.faceEnrollMatchDetails.style.display = 'none';
+    elements.enrollMatchDetailsList.innerHTML = '';
+
+    try {
+        const formData = new FormData();
+        formData.append('name', name);
+        formData.append('category', category);
+        formData.append('image', file);
+        const response = await fetch(`${API_BASE}/faces/enroll`, {
+            method: 'POST',
+            body: formData
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Face enrollment failed.');
+
+        if (data.status === 'enrolled') {
+            const person = data.person || {};
+            const count = data.count || 0;
+            const matches = data.matches || [];
+            const duplicate = data.duplicate_found || false;
+
+            if (duplicate) {
+                elements.faceEnrollResult.textContent =
+                    `⚠️ Enrolled "${person.name}" but this face matches ${count} existing profile${count === 1 ? '' : 's'}. Click the number below for details.`;
+                elements.faceEnrollResult.style.color = '#ff6b6b';
+            } else {
+                elements.faceEnrollResult.textContent =
+                    `✓ Enrolled "${person.name}" (ID ${person.id}). No duplicate matches found.`;
+                elements.faceEnrollResult.style.color = '#4caf50';
+            }
+
+            if (count > 0) {
+                elements.enrollMatchCountBadge.textContent = count;
+                elements.enrollMatchCountLabel.textContent = count === 1 ? 'face match' : 'face matches';
+                elements.faceEnrollMatchCount.style.display = 'inline-flex';
+
+                elements.enrollMatchDetailsList.innerHTML = '';
+                matches.forEach(m => {
+                    const item = document.createElement('div');
+                    item.className = 'match-detail-item';
+                    item.innerHTML = `
+                        <div>
+                            <span class="match-detail-name">${escapeHtml(m.name)}</span>
+                            ${m.category ? `<span class="match-detail-category">${escapeHtml(m.category)}</span>` : ''}
+                        </div>
+                        <span class="match-detail-distance">${m.face_distance.toFixed(3)}</span>
+                    `;
+                    elements.enrollMatchDetailsList.appendChild(item);
+                });
+            }
+
+            addAlert(`Person enrolled: ${person.name} (ID ${person.id})${duplicate ? ' - duplicate detected' : ''}`, duplicate ? 'warning' : 'success');
+        } else {
+            elements.faceEnrollResult.textContent = data.error || 'Enrollment failed.';
+            elements.faceEnrollResult.style.color = '#ff6b6b';
+        }
+    } catch (error) {
+        elements.faceEnrollResult.textContent = error.message || 'Face enrollment failed.';
+        elements.faceEnrollResult.style.color = '#ff6b6b';
+    } finally {
+        elements.faceEnrollSubmit.textContent = 'Enroll';
+        elements.faceEnrollSubmit.disabled = !elements.faceEnrollName.value.trim() || !elements.faceEnrollFile.files?.[0];
     }
 }
 
